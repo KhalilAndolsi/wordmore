@@ -169,6 +169,9 @@ export default function OptionWheelClient() {
     tabs: new Set(),
   });
   const [retryToken, setRetryToken] = useState(0);
+  // Bumped on every save so all data + images re-fetch whenever the data in
+  // settings changes, even if the saved values are identical or date is same.
+  const [settingsVersion, setSettingsVersion] = useState(0);
 
   const revealedTabs = revealed.date === savedDate ? revealed.tabs : EMPTY_TABS;
 
@@ -219,6 +222,9 @@ export default function OptionWheelClient() {
     const controller = new AbortController();
 
     fetch(`/api/wordle?date=${encodeURIComponent(savedDate)}`, {
+      // Never reuse a cached response: changing date/settings must re-fetch.
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' },
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -257,7 +263,7 @@ export default function OptionWheelClient() {
       });
 
     return () => controller.abort();
-  }, [savedDate, retryToken]);
+  }, [savedDate, retryToken, settingsVersion]);
 
   const wordleDateLabel = useMemo(() => {
     if (!savedDate) return '';
@@ -330,6 +336,9 @@ export default function OptionWheelClient() {
       setName(trimmed);
       setDate(profile.date);
       setSaved(profile);
+      // Re-trigger everything keyed on settings and start scratch-cards fresh.
+      setSettingsVersion((version) => version + 1);
+      setRevealed({ date: '', tabs: new Set<number>() });
 
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
@@ -439,7 +448,7 @@ export default function OptionWheelClient() {
 
               {wordle.status === 'ready' && activeVerdict !== undefined ? (
                 <WordleScratch
-                  key={`${savedDate}-${activeIndex}`}
+                  key={`${savedDate}-${activeIndex}-${settingsVersion}`}
                   answer={activeVerdict ? 'Yes' : 'No'}
                   date={savedDate}
                   revealed={revealedTabs.has(activeIndex)}
@@ -471,7 +480,7 @@ export default function OptionWheelClient() {
 
               {wordle.status === 'ready' ? (
                 <ReferenceReveal
-                  key={`reference-${savedDate}`}
+                  key={`reference-${savedDate}-${settingsVersion}`}
                   word={wordle.solution}
                   revealed={revealedTabs.has(REFERENCE_TAB)}
                   onRevealed={() => markRevealed(REFERENCE_TAB)}
@@ -502,7 +511,7 @@ export default function OptionWheelClient() {
 
               {wordle.status === 'ready' ? (
                 <OtherChanceGame
-                  key={`other-chance-${savedDate}`}
+                  key={`other-chance-${savedDate}-${settingsVersion}`}
                   solution={wordle.solution}
                   date={savedDate}
                   onRevealed={() => markRevealed(OTHER_CHANCE_TAB)}

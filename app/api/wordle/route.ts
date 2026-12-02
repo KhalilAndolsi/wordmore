@@ -21,8 +21,10 @@ export async function GET(request: NextRequest) {
   let response: Response;
 
   try {
+    // Never reuse a cached upstream response: a changed date/settings must
+    // always fetch fresh data.
     response = await fetch(`${WORDLE_API}/${date}.json`, {
-      next: { revalidate: 86_400 },
+      cache: 'no-store',
     });
   } catch {
     return Response.json(
@@ -57,6 +59,13 @@ export async function GET(request: NextRequest) {
 
   return Response.json(
     { date, solution },
-    { headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400' } },
+    // Do not let browsers or CDNs cache this response; always return fresh data.
+    {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        Pragma: 'no-cache',
+        Expires: '0',
+      },
+    },
   );
 }

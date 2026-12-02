@@ -39,7 +39,9 @@ export async function GET(request: NextRequest) {
   let response: Response;
 
   try {
-    response = await fetch(url, { next: { revalidate: 86_400 } });
+    // Never reuse a cached Pixabay response: every lookup must hit the
+    // upstream API fresh so a changed word/date/settings yields new data.
+    response = await fetch(url, { cache: 'no-store' });
   } catch {
     return Response.json(
       { error: 'Could not reach the image service. Try again in a moment.' },
@@ -82,6 +84,13 @@ export async function GET(request: NextRequest) {
         pageURL: typeof hit.pageURL === 'string' ? hit.pageURL : '',
       },
     },
-    { headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400' } },
+    // Do not let browsers or CDNs cache this response; remove image caching.
+    {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        Pragma: 'no-cache',
+        Expires: '0',
+      },
+    },
   );
 }
